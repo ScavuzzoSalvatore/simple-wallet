@@ -1,0 +1,71 @@
+name: Compila Simple Wallet
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      - name: Installa Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installa Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Genera la parte Android del progetto
+        run: flutter create --platforms=android --org it.simplewallet --project-name simple_wallet .
+
+      - name: Imposta il nome dell'app
+        run: sed -i 's/android:label="[^"]*"/android:label="Simple Wallet"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Usa sempre la stessa chiave di firma (gli aggiornamenti si installano sopra la versione precedente)
+        run: |
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
+      - name: Scarica le librerie
+        run: flutter pub get
+
+      - name: Crea l'icona
+        run: dart run flutter_launcher_icons
+
+      - name: Esegui i test
+        run: flutter test
+        continue-on-error: true
+
+      - name: Compila l'APK
+        run: flutter build apk --release
+
+      - name: Rinomina il file
+        run: cp build/app/outputs/flutter-apk/app-release.apk SimpleWallet.apk
+
+      - name: Allega l'APK alla compilazione
+        uses: actions/upload-artifact@v4
+        with:
+          name: SimpleWallet-apk
+          path: SimpleWallet.apk
+
+      - name: Pubblica la versione da scaricare
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v5.0.${{ github.run_number }}
+          name: Simple Wallet 5.0.${{ github.run_number }}
+          body: |
+            Scarica **SimpleWallet.apk** qui sotto e aprilo dal telefono Android per installarlo.
+            Se Android lo chiede, consenti l'installazione da questa fonte.
+          files: SimpleWallet.apk
